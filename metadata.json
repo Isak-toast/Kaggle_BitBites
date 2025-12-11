@@ -1,0 +1,7 @@
+{
+  "name": "BitBites",
+  "description": "An 8-bit Pantry RPG that identifies ingredients and converts them into RPG items.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

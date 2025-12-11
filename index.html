@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BitBites: The Pantry Hunter</title>
+    <!-- Google Fonts: Press Start 2P -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <!-- NES.css Framework -->
+    <link href="https://unpkg.com/nes.css@2.3.0/css/nes.min.css" rel="stylesheet" />
+    
+    <!-- Import Map for Gemini API -->
+    <script type="importmap">
+      {
+        "imports": {
+          "@google/generative-ai": "https://esm.run/@google/generative-ai"
+        }
+      }
+    </script>
+
+    <style>
+        /* --- 1. Global Setup --- */
+        body {
+            background-color: #212529;
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- 2. Utilities --- */
+        .text-neon { color: #20e649; }
+        .text-gold { color: #f7d51d; }
+        .text-red { color: #e76e55; }
+        .text-muted { color: #adb5bd; }
+        .hidden { display: none !important; }
+
+        .full-screen-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: #212529;
+        }
+
+        /* --- 3. Layout Structure (Main + Sidebar) --- */
+        .game-wrapper {
+            display: flex;
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            height: 100vh; /* Fix height for scrollable areas */
+        }
+
+        #main-content {
+            flex: 1;
+            padding: 20px;
+            padding-bottom: 120px; /* Space for footer/btn */
+            overflow-y: auto;
+            transition: margin-right 0.3s;
+            /* Hide Scrollbar */
+            -ms-overflow-style: none;
+            scrollbar-width: none; 
+        }
+        
+        #main-content::-webkit-scrollbar { display: none; }
+
+        /* SIDEBAR - RECIPE BOOK */
+        #recipe-book {
+            width: 320px;
+            background-color: #000;
+            border-left: 4px solid #fff;
+            padding: 20px;
+            overflow-y: auto;
+            position: fixed;
+            right: -320px; /* Hidden by default or on mobile */
+            top: 0;
+            bottom: 0;
+            z-index: 90;
+            transition: right 0.3s ease;
+            box-shadow: -10px 0 20px rgba(0,0,0,0.5);
+            /* Hide Scrollbar */
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        #recipe-book::-webkit-scrollbar { display: none; }
+
+        #recipe-book.is-open {
+            right: 0;
+        }
+
+        .book-header {
+            text-align: center;
+            border-bottom: 4px dashed #fff;
+            padding-bottom: 20px;
+            margin-bottom: 20px;
+            color: #f7d51d;
+        }
+
+        /* Toggle Sidebar Button */
+        #book-toggle-btn {
+            position: fixed;
+            top: 100px;
+            right: 0;
+            z-index: 95;
+            border-right: 0;
+            border-radius: 4px 0 0 4px;
+            font-size: 0.7rem;
+            padding: 10px;
+        }
+
+        /* Saved Recipe Card */
+        .recipe-card {
+            background: #212529;
+            border: 4px solid #fff;
+            margin-bottom: 20px;
+            padding: 10px;
+            font-size: 0.6rem;
+            text-align: center;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .recipe-card:hover {
+            transform: scale(1.02);
+            border-color: #20e649;
+        }
+
+        .recipe-svg-container {
+            width: 100%;
+            height: 150px;
+            background: #000;
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #555;
+        }
+        
+        .recipe-svg-container svg {
+            width: 100%;
+            height: 100%;
+            shape-rendering: crispEdges; /* Important for 8-bit look */
+        }
+
+        /* --- 4. Fantasy Fridge Landing Screen --- */
+        #landing-screen {
+            text-align: center;
+            overflow: hidden;
+        }
+
+        .emoji-background {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .emoji-background span {
+            position: absolute;
+            bottom: -100px;
+            font-size: 3rem;
+            opacity: 0;
+            animation: floatUp linear infinite;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 0; }
+            10% { opacity: 0.3; }
+            90% { opacity: 0.3; }
+            100% { transform: translateY(-120vh); opacity: 0; }
+        }
+
+        .landing-content {
+            z-index: 2;
+            position: relative;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .game-title {
+            font-size: 2.5rem;
+            color: #20e649;
+            text-shadow: 4px 4px 0px #000;
+            margin-bottom: 1rem;
+            line-height: 1.4;
+        }
+
+        .blink-text {
+            animation: blinker 1s steps(2, start) infinite;
+        }
+
+        @keyframes blinker {
+            to { visibility: hidden; }
+        }
+
+        .subtitle {
+            color: #adb5bd;
+            margin-bottom: 40px;
+            font-size: 0.8rem;
+            text-shadow: 2px 2px 0px #000;
+        }
+
+        .api-input-container {
+            width: 80%;
+            max-width: 500px;
+        }
+
+        #start-btn {
+            margin-top: 30px;
+            width: 100%;
+            font-size: 1rem;
+            padding: 15px;
+        }
+
+        /* --- 5. Inventory Screen & Stats --- */
+        .stats-bar {
+            background: #000;
+            border: 4px solid #fff;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 40px;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            position: relative;
+        }
+
+        /* Floating Text Animation for GP/XP */
+        .floating-text {
+            position: absolute;
+            color: #f7d51d;
+            font-size: 1rem;
+            pointer-events: none;
+            animation: floatText 1.5s ease-out forwards;
+            text-shadow: 2px 2px 0 #000;
+            z-index: 50;
+        }
+
+        @keyframes floatText {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-50px); opacity: 0; }
+        }
+
+        .controls-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 40px;
+            padding: 20px;
+            border: 4px dashed transparent;
+            transition: border-color 0.2s;
+            border-radius: 4px;
+        }
+        
+        .controls-area.drag-active {
+            border-color: #20e649;
+            background-color: rgba(32, 230, 73, 0.1);
+        }
+
+        #inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 25px;
+            padding-bottom: 20px;
+        }
+
+        /* Item Card Styling */
+        .item-card {
+            background-color: #212529; 
+            animation: fadeIn 0.5s ease-out;
+            position: relative;
+            transition: all 0.2s;
+            cursor: pointer;
+            border: 4px solid #fff;
+            padding-bottom: 60px;
+        }
+        
+        .item-card:hover { transform: translateY(-2px); }
+
+        .item-card.is-selected {
+            border-color: #f7d51d !important;
+            box-shadow: 0 0 15px rgba(247, 213, 29, 0.4);
+        }
+        
+        .item-card.is-selected .title { color: #f7d51d; }
+
+        .rarity-container {
+            position: absolute;
+            bottom: 15px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        
+        .rarity-container .nes-badge { vertical-align: middle; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .item-emoji {
+            font-size: 4rem;
+            text-align: center;
+            margin: 25px 0 15px 0;
+            display: block;
+            filter: drop-shadow(4px 4px 0px rgba(0,0,0,0.5));
+        }
+
+        .item-details {
+            margin-top: 10px;
+            font-size: 0.7rem;
+            line-height: 1.8;
+        }
+
+        .item-description {
+            font-size: 0.6rem;
+            color: #adb5bd;
+            font-style: italic;
+            margin-top: 10px;
+            margin-bottom: 5px;
+            min-height: 2.4em;
+        }
+
+        /* Craft Button */
+        #craft-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 90;
+            box-shadow: 0px 4px 0px #000;
+            transition: all 0.3s;
+        }
+        
+        #craft-btn.is-disabled {
+            opacity: 0.5;
+            pointer-events: none;
+            filter: grayscale(100%);
+            transform: translateY(5px);
+        }
+
+        /* --- 6. Loading Screen --- */
+        #loading-overlay {
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 300;
+        }
+        
+        .loading-msg { margin-bottom: 20px; color: #fff; }
+        .loading-bar { width: 80%; max-width: 400px; }
+
+        /* --- 7. Modals (Dialogs) --- */
+        .nes-dialog {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 250;
+            width: 90%;
+            max-width: 600px;
+            max-height: 85vh;
+        }
+        
+        dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
+        
+        .dialog-content-scroll {
+            max-height: 60vh;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 10px;
+        }
+
+        .quest-steps {
+            text-align: left;
+            margin: 20px 0;
+            font-size: 0.7rem;
+            line-height: 1.6;
+        }
+
+        /* Detail Modal Specifics */
+        .detail-svg-container {
+            width: 250px;
+            height: 250px;
+            margin: 0 auto 20px auto;
+            border: 4px solid #fff;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .detail-svg-container svg { width: 100%; height: 100%; }
+
+        .detail-section {
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        .detail-label {
+            color: #666;
+            font-size: 0.6rem;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+        
+        .detail-text {
+            font-size: 0.7rem;
+            line-height: 1.6;
+        }
+        
+        .detail-ingredients-list {
+            color: #20e649;
+            font-size: 0.7rem;
+        }
+
+        .detail-buff {
+            color: #f7d51d;
+            font-size: 1rem;
+            margin-top: 10px;
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        /* Media Queries for Sidebar */
+        @media (min-width: 1200px) {
+            #recipe-book {
+                right: 0; /* Always open on wide screens */
+                position: relative; /* Push content */
+                box-shadow: none;
+                height: auto;
+            }
+            #book-toggle-btn { display: none; }
+            #main-content { padding-right: 20px; }
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body>
+
+    <!-- SCREEN 1: FANTASY FRIDGE LANDING -->
+    <div id="landing-screen" class="full-screen-overlay">
+        <!-- Floating Ingredients Animation -->
+        <div class="emoji-background">
+            <span style="left: 10%; animation-duration: 8s; animation-delay: 0s;">🍎</span>
+            <span style="left: 30%; animation-duration: 12s; animation-delay: 2s;">🥦</span>
+            <span style="left: 70%; animation-duration: 10s; animation-delay: 1s;">🥩</span>
+            <span style="left: 50%; animation-duration: 15s; animation-delay: 4s;">🧀</span>
+            <span style="left: 85%; animation-duration: 9s; animation-delay: 3s;">🍤</span>
+            <span style="left: 20%; animation-duration: 11s; animation-delay: 5s;">🥛</span>
+            <span style="left: 60%; animation-duration: 13s; animation-delay: 0.5s;">🥕</span>
+        </div>
+
+        <div class="landing-content">
+            <h1 class="game-title blink-text">
+                UNLOCK<br>PANTRY
+            </h1>
+            <p class="subtitle">The Legend of the Fridge</p>
+            
+            <div class="api-input-container">
+                <input type="password" id="api-key-input" class="nes-input is-dark" placeholder="INSERT HUNTER KEY (API TOKEN)">
+                <button id="start-btn" class="nes-btn is-primary">OPEN FRIDGE DOOR</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN GAME WRAPPER -->
+    <div class="game-wrapper hidden" id="game-wrapper">
+        
+        <!-- SIDEBAR TOGGLE (Mobile/Tablet) -->
+        <button id="book-toggle-btn" class="nes-btn is-primary">📖 BOOK</button>
+
+        <!-- MAIN CONTENT AREA -->
+        <div id="main-content">
+            
+            <!-- Top Stats -->
+            <div class="stats-bar" id="stats-bar-container">
+                <span>HP <span class="text-neon" id="hp-display">20/100</span></span>
+                <span>LVL <span class="text-neon" id="lvl-display">01</span></span>
+                <span>GP <span class="text-gold" id="gp-display">0</span></span>
+            </div>
+
+            <!-- Action Button & Drag Zone -->
+            <div class="controls-area" id="drop-zone">
+                <label class="nes-btn is-success">
+                    <span>📷 Scan Loot</span>
+                    <input type="file" id="loot-scanner" capture="environment" accept="image/*" multiple style="display:none">
+                </label>
+                <p style="font-size: 0.6rem; margin-top: 15px; color: #6c757d;">
+                    (Or Drag & Drop Ingredients Here)
+                </p>
+            </div>
+
+            <!-- Grid -->
+            <div id="inventory-grid"></div>
+            
+        </div>
+
+        <!-- RIGHT SIDEBAR: RECIPE BOOK -->
+        <div id="recipe-book">
+            <h3 class="book-header">Chef's Grimoire</h3>
+            <div id="saved-recipes-list">
+                <p style="text-align: center; color: #666; font-size: 0.6rem; margin-top: 50px;">
+                    No recipes discovered yet.<br>Start cooking!
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- FLOATING ACTION BUTTON -->
+    <button id="craft-btn" class="nes-btn is-error is-disabled hidden" disabled>
+        🔥 CRAFT DISH
+    </button>
+
+    <!-- SCREEN 3: LOADING OVERLAY -->
+    <div id="loading-overlay" class="full-screen-overlay hidden">
+        <p class="loading-msg">Summoning Loot...</p>
+        <progress class="nes-progress is-pattern loading-bar" value="0" max="100"></progress>
+    </div>
+
+    <!-- MODAL 1: NEW QUEST / RECIPE -->
+    <dialog class="nes-dialog is-dark" id="quest-modal">
+        <form method="dialog">
+            <p class="title" id="quest-title">New Quest!</p>
+            <div class="dialog-content-scroll" style="text-align: center;">
+                <p id="quest-desc" style="margin-bottom: 20px; font-style: italic; color: #adb5bd;"></p>
+                <div class="quest-steps">
+                    <ul id="quest-steps-list" class="nes-list is-disc"></ul>
+                </div>
+                <div style="margin: 20px 0; color: #f7d51d;" id="quest-buff"></div>
+                <menu class="dialog-menu" style="padding:0; margin-top:20px; display:flex; justify-content: space-between;">
+                    <button class="nes-btn">Abandon</button>
+                    <button class="nes-btn is-primary" id="complete-quest-btn">Complete Quest</button>
+                </menu>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODAL 2: RECIPE DETAIL VIEW -->
+    <dialog class="nes-dialog is-dark" id="recipe-detail-modal">
+        <form method="dialog">
+            <p class="title" id="detail-title">Recipe Name</p>
+            <div class="dialog-content-scroll">
+                <div class="detail-svg-container" id="detail-svg"></div>
+                
+                <div class="detail-section">
+                    <div class="detail-label">INGREDIENTS USED</div>
+                    <div class="detail-ingredients-list" id="detail-ingredients"></div>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-label">LORE</div>
+                    <div class="detail-text" id="detail-desc"></div>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-label">EFFECT</div>
+                    <div class="detail-buff" id="detail-buff"></div>
+                </div>
+
+                <menu class="dialog-menu" style="text-align: center; margin-top: 20px;">
+                    <button class="nes-btn">Close</button>
+                </menu>
+            </div>
+        </form>
+    </dialog>
+
+    <script type="module">
+        import { GoogleGenerativeAI } from "@google/generative-ai";
+
+        // --- 1. Game State ---
+        const gameState = {
+            hp: 20,
+            maxHp: 100,
+            gp: 0,
+            level: 1,
+            xp: 0,
+            dishesCooked: 0,
+            xpToNextLevel: 3
+        };
+
+        let savedRecipes = []; // Stores full recipe objects
+        let currentRecipe = null; // Temp storage before completion
+        let currentIngredientsList = []; // Temp storage of ingredients used
+
+        // Rarity Values for GP
+        const RARITY_GP = {
+            'common': 10,
+            'uncommon': 50,
+            'rare': 100,
+            'epic': 500,
+            'legendary': 1000
+        };
+
+        let USER_API_KEY = "";
+
+        // --- 2. Prompts ---
+
+        const PROMPT_IDENTIFY = "Role: You are the Dungeon Master of the Kitchen. Identify ingredients in the video/image and convert them into RPG items. Return a JSON Array with keys: name, rpg_name, rarity, stat_boost, emoji, description. EXAMPLE RESPONSE: [{'name': 'Apple', 'rpg_name': 'Red Orb', 'rarity': 'Common', 'stat_boost': '+5 HP', 'emoji': '🍎', 'description': 'A sweet restorative sphere.'}]";
+        
+        const PROMPT_CRAFT = (ingredients) => `Role: 8-bit Pixel Art Chef.
+        Task: Create a recipe using: ${ingredients}.
+        Output: JSON Object ONLY.
+        {
+          "title": "Dish Name",
+          "description": "Short flavor text",
+          "steps": ["Step 1", "Step 2"],
+          "hp_heal": 40, 
+          "svg": "<svg viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'> ... simple 8-bit pixel art shapes using rects ... </svg>"
+        }
+        Instructions for SVG: Use only <rect> elements to create a low-res pixel art look of the dish. Keep it simple. Size 64x64.
+        The 'hp_heal' should be an integer between 10 and 100 depending on ingredient quality.`;
+
+        // --- 3. UI Selectors ---
+
+        const landingScreen = document.getElementById('landing-screen');
+        const gameWrapper = document.getElementById('game-wrapper');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const startBtn = document.getElementById('start-btn');
+        const apiKeyInput = document.getElementById('api-key-input');
+
+        // Stats
+        const hpDisplay = document.getElementById('hp-display');
+        const lvlDisplay = document.getElementById('lvl-display');
+        const gpDisplay = document.getElementById('gp-display');
+        const statsBar = document.getElementById('stats-bar-container');
+
+        // Main App
+        const lootScanner = document.getElementById('loot-scanner');
+        const dropZone = document.getElementById('drop-zone');
+        const inventoryGrid = document.getElementById('inventory-grid');
+        const progressBar = document.querySelector('progress');
+        const loadingMsg = document.querySelector('.loading-msg');
+        
+        // Sidebar
+        const recipeBook = document.getElementById('recipe-book');
+        const bookToggleBtn = document.getElementById('book-toggle-btn');
+        const savedRecipesList = document.getElementById('saved-recipes-list');
+
+        // Crafting
+        const craftBtn = document.getElementById('craft-btn');
+        const questModal = document.getElementById('quest-modal');
+        const questTitle = document.getElementById('quest-title');
+        const questDesc = document.getElementById('quest-desc');
+        const questStepsList = document.getElementById('quest-steps-list');
+        const questBuff = document.getElementById('quest-buff');
+        const completeQuestBtn = document.getElementById('complete-quest-btn');
+
+        // Detail Modal
+        const detailModal = document.getElementById('recipe-detail-modal');
+        const detailTitle = document.getElementById('detail-title');
+        const detailSvg = document.getElementById('detail-svg');
+        const detailIngredients = document.getElementById('detail-ingredients');
+        const detailDesc = document.getElementById('detail-desc');
+        const detailBuff = document.getElementById('detail-buff');
+
+
+        // --- 4. Logic Functions ---
+
+        function updateStatsUI() {
+            hpDisplay.innerText = `${gameState.hp}/${gameState.maxHp}`;
+            lvlDisplay.innerText = gameState.level.toString().padStart(2, '0');
+            gpDisplay.innerText = gameState.gp;
+            
+            // Color feedback for low HP
+            if(gameState.hp < 30) hpDisplay.className = "text-red";
+            else hpDisplay.className = "text-neon";
+        }
+
+        function triggerFloatingText(text, x, y) {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.innerText = text;
+            
+            // If coordinates not provided, center near stats
+            if (!x && !y) {
+                const rect = statsBar.getBoundingClientRect();
+                el.style.top = (rect.bottom + 10) + 'px';
+                el.style.right = '20px';
+            } else {
+                el.style.top = y + 'px';
+                el.style.left = x + 'px';
+            }
+
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 1500);
+        }
+
+        // Sidebar Toggle
+        bookToggleBtn.addEventListener('click', () => {
+            recipeBook.classList.toggle('is-open');
+        });
+
+        // --- ENTRY LOGIC ---
+
+        startBtn.addEventListener('click', () => {
+            const key = apiKeyInput.value.trim();
+            if (!key) {
+                alert("PLEASE INSERT HUNTER KEY (API TOKEN)!");
+                return;
+            }
+            USER_API_KEY = key;
+            startBtn.innerText = "UNLOCKED!";
+            startBtn.classList.remove('is-primary');
+            startBtn.classList.add('is-success');
+
+            setTimeout(() => {
+                landingScreen.style.display = 'none';
+                gameWrapper.classList.remove('hidden');
+                craftBtn.classList.remove('hidden'); // Show floating button
+                updateStatsUI();
+            }, 800);
+        });
+
+        // --- ITEM SCANNING & GP LOGIC ---
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eName => {
+            dropZone.addEventListener(eName, (e) => { e.preventDefault(); e.stopPropagation(); });
+        });
+        ['dragenter', 'dragover'].forEach(eName => dropZone.addEventListener(eName, () => dropZone.classList.add('drag-active')));
+        ['dragleave', 'drop'].forEach(eName => dropZone.addEventListener(eName, () => dropZone.classList.remove('drag-active')));
+        
+        dropZone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
+        lootScanner.addEventListener('change', (e) => handleFiles(e.target.files));
+
+        async function handleFiles(files) {
+            if (!USER_API_KEY) return alert("Key Missing. Reload.");
+            if (files && files.length > 0) {
+                const loaderInterval = showLoading(`Analyzing ${files.length} Artifacts...`);
+                
+                try {
+                    const genAI = new GoogleGenerativeAI(USER_API_KEY);
+                    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" }});
+
+                    let totalGpGained = 0;
+
+                    for (const file of files) {
+                        const imagePart = await fileToGenerativePart(file);
+                        const result = await model.generateContent([PROMPT_IDENTIFY, imagePart]);
+                        const text = result.response.text();
+                        
+                        let items = JSON.parse(text.replace(/```json/g, '').replace(/```/g, ''));
+                        const itemsArray = Array.isArray(items) ? items : [items];
+                        
+                        itemsArray.forEach(item => {
+                            createItemCard(item);
+                            // GP Calculation
+                            const rarityKey = (item.rarity || 'common').toLowerCase();
+                            let val = RARITY_GP[rarityKey] || 10;
+                            if(rarityKey.includes('legendary')) val = 1000;
+                            else if(rarityKey.includes('epic')) val = 500;
+                            
+                            totalGpGained += val;
+                            gameState.gp += val;
+                        });
+                    }
+                    
+                    if (totalGpGained > 0) {
+                        triggerFloatingText(`+${totalGpGained} GP`);
+                        updateStatsUI();
+                    }
+
+                } catch (err) {
+                    console.error(err);
+                    alert("Analysis Failed. Check Console.");
+                } finally {
+                    hideLoading(loaderInterval);
+                    lootScanner.value = '';
+                }
+            }
+        }
+
+        // --- CRAFTING & SVG LOGIC ---
+
+        inventoryGrid.addEventListener('click', (e) => {
+            const card = e.target.closest('.item-card');
+            if (!card) return;
+            card.classList.toggle('is-selected');
+            updateCraftButton();
+        });
+
+        function updateCraftButton() {
+            const count = document.querySelectorAll('.item-card.is-selected').length;
+            if (count > 0) {
+                craftBtn.classList.remove('is-disabled');
+                craftBtn.disabled = false;
+                craftBtn.innerText = `🔥 CRAFT DISH (${count})`;
+            } else {
+                craftBtn.classList.add('is-disabled');
+                craftBtn.disabled = true;
+                craftBtn.innerText = `🔥 CRAFT DISH`;
+            }
+        }
+
+        craftBtn.addEventListener('click', async () => {
+            if (craftBtn.classList.contains('is-disabled')) return;
+            
+            // Capture Ingredients List
+            currentIngredientsList = Array.from(document.querySelectorAll('.item-card.is-selected'))
+                .map(c => c.getAttribute('data-rpg-name'));
+            
+            const ingredientsString = currentIngredientsList.join(", ");
+            
+            const loaderInterval = showLoading("Summoning AI Chef...");
+
+            try {
+                const genAI = new GoogleGenerativeAI(USER_API_KEY);
+                const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" }});
+                
+                const result = await model.generateContent(PROMPT_CRAFT(ingredientsString));
+                const text = result.response.text();
+                const recipe = JSON.parse(text.replace(/```json/g, '').replace(/```/g, ''));
+                
+                currentRecipe = recipe; // Store for completion
+
+                // Update Quest Modal
+                questTitle.innerText = recipe.title || "Unknown Dish";
+                questDesc.innerText = recipe.description || "It smells... interesting.";
+                questBuff.innerText = `REWARD: +${recipe.hp_heal || 10} HP`;
+                
+                questStepsList.innerHTML = "";
+                (recipe.steps || []).forEach(step => {
+                    const li = document.createElement('li');
+                    li.innerText = step;
+                    questStepsList.appendChild(li);
+                });
+
+                questModal.showModal();
+
+            } catch (err) {
+                console.error(err);
+                alert("The stove exploded (API Error).");
+            } finally {
+                hideLoading(loaderInterval);
+            }
+        });
+
+        // --- QUEST COMPLETION & RECIPE BOOK ---
+
+        completeQuestBtn.addEventListener('click', () => {
+            if (!currentRecipe) return;
+
+            // 1. Create Full Recipe Object
+            const fullRecipe = {
+                id: Date.now(),
+                ...currentRecipe,
+                ingredients: [...currentIngredientsList] // Copy array
+            };
+
+            // 2. Deselect Items
+            document.querySelectorAll('.item-card.is-selected').forEach(c => c.classList.remove('is-selected'));
+            updateCraftButton();
+
+            // 3. Update HP
+            const heal = parseInt(currentRecipe.hp_heal) || 10;
+            const oldHp = gameState.hp;
+            gameState.hp = Math.min(gameState.maxHp, gameState.hp + heal);
+            triggerFloatingText(`+${gameState.hp - oldHp} HP`);
+
+            // 4. Update Progression
+            gameState.dishesCooked++;
+            gameState.xpToNextLevel--;
+
+            // Level Up Check
+            if (gameState.xpToNextLevel <= 0) {
+                gameState.level++;
+                gameState.xpToNextLevel = 3; // Reset counter
+                setTimeout(() => {
+                   alert(`LEVEL UP! You are now Level ${gameState.level} Chef!`);
+                   triggerFloatingText("LEVEL UP!", null, null);
+                }, 500);
+            }
+
+            updateStatsUI();
+
+            // 5. Store & Add to UI
+            savedRecipes.push(fullRecipe);
+            addToRecipeBook(fullRecipe);
+
+            // 6. Close Modal & Reset
+            currentRecipe = null;
+            currentIngredientsList = [];
+        });
+
+        function addToRecipeBook(recipe) {
+            // Remove "Empty" message if exists
+            if (savedRecipesList.children.length === 1 && savedRecipesList.firstElementChild.tagName === 'P') {
+                savedRecipesList.innerHTML = '';
+            }
+
+            const card = document.createElement('div');
+            card.className = 'recipe-card';
+            
+            // Clean SVG
+            let svgContent = recipe.svg || '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#333"/></svg>';
+            if(svgContent.includes('```')) svgContent = svgContent.replace(/```xml/g, '').replace(/```svg/g, '').replace(/```/g, '');
+
+            card.innerHTML = `
+                <div style="font-weight:bold; color:#20e649; margin-bottom:5px;">${recipe.title}</div>
+                <div class="recipe-svg-container">${svgContent}</div>
+                <div style="color:#f7d51d;">+${recipe.hp_heal} HP</div>
+            `;
+            
+            // Add Interaction
+            card.addEventListener('click', () => openRecipeDetail(recipe.id));
+            
+            savedRecipesList.prepend(card);
+            
+            // Auto-open sidebar briefly
+            if (window.innerWidth < 1200) {
+                recipeBook.classList.add('is-open');
+                setTimeout(() => {
+                    recipeBook.classList.remove('is-open');
+                }, 2500);
+            }
+        }
+
+        function openRecipeDetail(id) {
+            const recipe = savedRecipes.find(r => r.id === id);
+            if (!recipe) return;
+
+            detailTitle.innerText = recipe.title;
+            
+            // Render SVG
+            let svgContent = recipe.svg || '';
+            if(svgContent.includes('```')) svgContent = svgContent.replace(/```xml/g, '').replace(/```svg/g, '').replace(/```/g, '');
+            detailSvg.innerHTML = svgContent;
+
+            // Render Ingredients
+            detailIngredients.innerText = recipe.ingredients ? recipe.ingredients.join(' + ') : 'Unknown Magic';
+            
+            // Render Description
+            detailDesc.innerText = recipe.description;
+
+            // Render Stats
+            detailBuff.innerText = `RECOVERS ${recipe.hp_heal} HP`;
+
+            detailModal.showModal();
+        }
+
+        // --- UTILS ---
+
+        function getRarityBadgeClass(rarity) {
+            const r = (rarity || 'Common').toLowerCase();
+            if (r.includes('uncommon')) return 'is-success'; 
+            if (r.includes('rare')) return 'is-primary'; 
+            if (r.includes('epic')) return 'is-warning'; 
+            if (r.includes('legendary')) return 'is-error'; 
+            return 'is-dark';
+        }
+
+        function createItemCard(item) {
+            const rarityClass = getRarityBadgeClass(item.rarity);
+            const card = document.createElement('div');
+            card.className = 'nes-container is-dark with-title item-card';
+            card.setAttribute('data-rpg-name', item.rpg_name || item.name);
+            
+            card.innerHTML = `
+                <p class="title">${item.rpg_name || 'Item'}</p>
+                <span class="item-emoji">${item.emoji || '❓'}</span>
+                <div class="item-details">
+                    <div>Original: <span class="text-muted">${item.name}</span></div>
+                    <div class="text-gold" style="margin-top:5px;">${item.stat_boost}</div>
+                    <div class="item-description">"${item.description}"</div>
+                </div>
+                <div class="rarity-container">
+                     <span class="nes-badge"><span class="${rarityClass}">${item.rarity || 'Common'}</span></span>
+                </div>
+            `;
+            inventoryGrid.prepend(card);
+        }
+
+        function fileToGenerativePart(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    resolve({ inlineData: { data: reader.result.split(',')[1], mimeType: file.type } });
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function showLoading(msg) {
+            loadingOverlay.classList.remove('hidden');
+            loadingMsg.innerText = msg;
+            progressBar.value = 0;
+            return setInterval(() => {
+                let val = progressBar.value + 5;
+                if(val > 90) val = 90;
+                progressBar.value = val;
+            }, 100);
+        }
+
+        function hideLoading(intervalId) {
+            clearInterval(intervalId);
+            progressBar.value = 100;
+            setTimeout(() => {
+                loadingOverlay.classList.add('hidden');
+                progressBar.value = 0;
+            }, 500);
+        }
+
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
